@@ -1,5 +1,4 @@
-export const PROVIDER_NAMES = ['openai', 'anthropic', 'gemini'] as const;
-export type ProviderName = (typeof PROVIDER_NAMES)[number];
+import type { ProviderName } from '../routing/llm-provider';
 
 export interface AppConfig {
   port: number;
@@ -14,6 +13,7 @@ export interface AppConfig {
   strongModel: string;
   cheapProvider: ProviderName;
   strongProvider: ProviderName;
+  mcpUpstreamUrl: string;
 }
 
 export default function configuration(): AppConfig {
@@ -30,5 +30,6 @@ export default function configuration(): AppConfig {
     strongModel: process.env.STRONG_MODEL ?? 'gpt-4o',
     cheapProvider: (process.env.CHEAP_PROVIDER as ProviderName) ?? 'openai',
     strongProvider: (process.env.STRONG_PROVIDER as ProviderName) ?? 'anthropic',
+    mcpUpstreamUrl: process.env.MCP_UPSTREAM_URL ?? '',
   };
 }

@@ -1,7 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
-
-const PROVIDER_NAMES = ['openai', 'anthropic', 'gemini'] as const;
+import { PROVIDER_NAMES } from '../routing/llm-provider';
 
 class EnvironmentVariables {
   @IsOptional()
@@ -51,6 +50,10 @@ class EnvironmentVariables {
   @IsOptional()
   @IsIn(PROVIDER_NAMES)
   STRONG_PROVIDER?: string;
+
+  @IsOptional()
+  @IsString()
+  MCP_UPSTREAM_URL?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {
