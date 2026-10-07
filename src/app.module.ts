@@ -7,6 +7,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { KeysModule } from './keys/keys.module';
 import { RedisModule } from './redis/redis.module';
+import { RoutingModule } from './routing/routing.module';
 import { UsageModule } from './usage/usage.module';
 
 @Module({
@@ -21,6 +22,7 @@ import { UsageModule } from './usage/usage.module';
     HealthModule,
     KeysModule,
     AuthModule,
+    RoutingModule,
     UsageModule,
   ],
 })
