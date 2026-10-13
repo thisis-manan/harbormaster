@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { KeysModule } from './keys/keys.module';
+import { McpModule } from './mcp/mcp.module';
 import { RedisModule } from './redis/redis.module';
 import { RoutingModule } from './routing/routing.module';
 import { UsageModule } from './usage/usage.module';
@@ -23,6 +24,7 @@ import { UsageModule } from './usage/usage.module';
     KeysModule,
     AuthModule,
     RoutingModule,
+    McpModule,
     UsageModule,
   ],
 })
