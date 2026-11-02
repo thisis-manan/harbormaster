@@ -1,0 +1,54 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      DATABASE_URL: postgres://harbormaster:harbormaster@postgres:5432/harbormaster
+      REDIS_URL: redis://redis:6379
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-token}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CHEAP_MODEL: ${CHEAP_MODEL:-gpt-4o-mini}
+      STRONG_MODEL: ${STRONG_MODEL:-gpt-4o}
+      CHEAP_PROVIDER: ${CHEAP_PROVIDER:-openai}
+      STRONG_PROVIDER: ${STRONG_PROVIDER:-anthropic}
+      MCP_UPSTREAM_URL: ${MCP_UPSTREAM_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: harbormaster
+      POSTGRES_PASSWORD: harbormaster
+      POSTGRES_DB: harbormaster
+    ports:
+      # Host port 5434, because 5432 is often already taken by a local Postgres.
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harbormaster -d harbormaster"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
