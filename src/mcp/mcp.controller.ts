@@ -1,20 +1,47 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  MethodNotAllowedException,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { Response } from 'express';
 import { ApiKeyGuard } from '../auth/api-key.guard';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import { CurrentApiKey } from '../auth/current-api-key.decorator';
 import { RateLimitGuard } from '../auth/rate-limit.guard';
 import type { ApiKey } from '../keys/api-key.entity';
-import { McpRpcDto } from './dto/mcp-rpc.dto';
 import { McpService } from './mcp.service';
 
 @Controller('v1/mcp')
-@UseGuards(ApiKeyGuard, RateLimitGuard)
 export class McpController {
   constructor(private readonly mcp: McpService) {}
 
+  /** The MCP SDK handles the protocol. Each request is independent, with no session to store. */
   @Post()
-  @HttpCode(200)
-  async handle(@Body() body: McpRpcDto, @CurrentApiKey() apiKey: ApiKey) {
-    const result = await this.mcp.handle(apiKey, body);
-    return { jsonrpc: '2.0' as const, id: body.id ?? null, result };
+  @UseGuards(ApiKeyGuard, RateLimitGuard)
+  async handle(
+    @Req() req: AuthenticatedRequest,
+    @Res() res: Response,
+    @CurrentApiKey() apiKey: ApiKey,
+  ) {
+    const server = this.mcp.createServer(apiKey);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    res.on('close', () => void server.close());
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  }
+
+  /** MCP clients try GET for server-pushed events. 405 is the standard "not supported" reply. */
+  @Get()
+  @UseGuards(ApiKeyGuard)
+  noEventStream() {
+    throw new MethodNotAllowedException();
   }
 }
