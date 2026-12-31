@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { once } from 'node:events';
 import { ApiKeyGuard } from '../auth/api-key.guard';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import { BudgetGuard } from '../auth/budget.guard';
 import { CurrentApiKey } from '../auth/current-api-key.decorator';
 import { RateLimitGuard } from '../auth/rate-limit.guard';
 import type { ApiKey } from '../keys/api-key.entity';
@@ -12,7 +13,7 @@ import { ChatCompletionDto } from './dto/chat-completion.dto';
 import { newCompletionId, toChatCompletion, toChatCompletionChunk } from './openai-response';
 
 @Controller('v1')
-@UseGuards(ApiKeyGuard, RateLimitGuard)
+@UseGuards(ApiKeyGuard, RateLimitGuard, BudgetGuard)
 @UseInterceptors(UsageInterceptor)
 export class CompletionsController {
   constructor(private readonly completions: CompletionsService) {}

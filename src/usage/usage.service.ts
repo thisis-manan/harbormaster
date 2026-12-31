@@ -56,6 +56,16 @@ export class UsageService {
     );
   }
 
+  async spentThisMonth(apiKeyId: string): Promise<number> {
+    const { start } = monthRange();
+    const row = await this.usage
+      .createQueryBuilder('usage')
+      .select('COALESCE(SUM(usage.costUsd), 0)', 'total')
+      .where('usage.apiKeyId = :apiKeyId AND usage.createdAt >= :start', { apiKeyId, start })
+      .getRawOne<{ total: number }>();
+    return row?.total ?? 0;
+  }
+
   /** Totals for one month, per API key and model, with the most expensive first. */
   async summarize(requestedMonth?: string) {
     const { month, start, end } = monthRange(requestedMonth);

@@ -48,6 +48,12 @@ export async function startGateway() {
     usageFor: (apiKeyId: string, count = 1) =>
       waitForRows(() => db.getRepository(UsageRecord).findBy({ apiKeyId }), count),
 
+    moveToLastMonth: (record: UsageRecord) => {
+      const createdAt = new Date();
+      createdAt.setUTCDate(0); // the last day of the previous month
+      return db.getRepository(UsageRecord).update(record.id, { createdAt });
+    },
+
     auditFor: (apiKeyId: string) =>
       waitForRows(() => db.getRepository(AuditLog).findBy({ apiKeyId })),
   };

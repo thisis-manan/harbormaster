@@ -1,4 +1,4 @@
-import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsInt, IsNumber, IsOptional, IsPositive, IsString, MaxLength, Min, MinLength } from 'class-validator';
 
 export class CreateApiKeyDto {
   @IsString()
@@ -19,4 +19,9 @@ export class CreateApiKeyDto {
   @IsInt()
   @Min(1)
   rateLimitPerMinute?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @IsPositive()
+  monthlyBudgetUsd?: number;
 }

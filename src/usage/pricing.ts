@@ -6,6 +6,10 @@ const USD_PER_MILLION_TOKENS: Record<string, { input: number; output: number }> 
   'gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
 };
 
+export function hasPrice(model: string): boolean {
+  return model in USD_PER_MILLION_TOKENS;
+}
+
 /** Returns null for a model with no listed price, so an unknown cost is never saved as $0. */
 export function estimateCost(
   model: string | undefined,

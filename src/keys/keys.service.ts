@@ -13,6 +13,7 @@ export interface CreatedApiKey {
   allowedModels: string[];
   allowedTools: string[];
   rateLimitPerMinute: number;
+  monthlyBudgetUsd: number | null;
 }
 
 @Injectable()
@@ -32,6 +33,7 @@ export class KeysService {
       allowedModels: dto.allowedModels,
       allowedTools: dto.allowedTools,
       rateLimitPerMinute: dto.rateLimitPerMinute ?? 60,
+      monthlyBudgetUsd: dto.monthlyBudgetUsd ?? null,
       revokedAt: null,
     });
     await this.keys.save(entity);
@@ -43,6 +45,7 @@ export class KeysService {
       allowedModels: entity.allowedModels,
       allowedTools: entity.allowedTools,
       rateLimitPerMinute: entity.rateLimitPerMinute,
+      monthlyBudgetUsd: entity.monthlyBudgetUsd,
     };
   }
 
@@ -82,6 +85,7 @@ function toPublicKey(key: ApiKey) {
     allowedModels: key.allowedModels,
     allowedTools: key.allowedTools,
     rateLimitPerMinute: key.rateLimitPerMinute,
+    monthlyBudgetUsd: key.monthlyBudgetUsd,
     revokedAt: key.revokedAt,
     createdAt: key.createdAt,
   };

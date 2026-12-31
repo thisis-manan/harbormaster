@@ -18,9 +18,10 @@ App or agent
     ▼
 1. ApiKeyGuard        Is the key valid? (SHA-256 hash looked up in Postgres)
 2. RateLimitGuard     Any requests left this minute? (token bucket in Redis)
-3. PolicyService      May this key use this model or tool?
-4. RouterService      Which provider first, and which one if it fails?
-5. UsageInterceptor   Save tokens, cost, latency and an audit entry
+3. BudgetGuard        Any money left this month? (chat only)
+4. PolicyService      May this key use this model or tool?
+5. RouterService      Which provider first, and which one if it fails?
+6. UsageInterceptor   Save tokens, cost, latency and an audit entry
     │
     ▼
 OpenAI / Anthropic / Gemini, or an MCP tool server
@@ -40,8 +41,10 @@ Create a key. It is shown once, because only its hash is stored:
 ```bash
 curl localhost:3000/v1/keys \
   -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
-  -d '{"name":"my-app","allowedModels":["gpt-4o-mini","claude-opus-5-6"],"allowedTools":["get_weather"],"rateLimitPerMinute":60}'
+  -d '{"name":"my-app","allowedModels":["gpt-4o-mini","claude-opus-5-6"],"allowedTools":["get_weather"],"rateLimitPerMinute":60,"monthlyBudgetUsd":5}'
 ```
+
+`monthlyBudgetUsd` is optional. Without it, the key has no spending limit.
 
 Use it. The request and response follow OpenAI's format. Add `"stream": true` to stream:
 
@@ -69,6 +72,7 @@ For tools, set `MCP_UPSTREAM_URL` and point any MCP client that supports Streama
 
 - **The rate limiter is one Redis script.** Redis runs it as a single step, so several gateway instances share a limit without letting extra requests through.
 - **If Redis is down, requests are refused (503).** Allowing them would mean unlimited spending.
+- **A used-up budget returns 402, not 429,** because client libraries retry a 429 automatically. Budgets reset at the start of each month (UTC), and a key with a budget can't use a model that has no listed price.
 - **Fallback only happens when another provider could help:** an outage, a provider rate limit, or a bad provider key. A malformed request returns 400 straight away. Fallback never uses a model the key isn't allowed.
 - **A stream can't switch provider once it has started,** because the caller already has part of an answer. The gateway waits for the first chunk before sending headers, so early failures still fall back or return a proper status code.
 - **If the caller disconnects, the provider call is cancelled,** to stop paying for an answer nobody will read.
@@ -96,5 +100,6 @@ Measured with `npm run bench` on one Apple Silicon laptop, against a fake provid
 - `temperature` is not sent to Anthropic, which no longer accepts it.
 - If a caller disconnects from a stream, the saved tokens can be too low. OpenAI only reports them at the end, so they are saved as 0.
 - Usage is saved just after the response is sent, so a crash at that moment loses the record.
-- Limits are on requests, not tokens or money.
+- A budget can be slightly overspent, because a request's cost is only known once it finishes. Costs missed by the two points above don't count towards it.
+- A key's limits can't be edited. Create a new key and revoke the old one.
 - There is one shared admin token, with no user accounts.

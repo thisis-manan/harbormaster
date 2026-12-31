@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { PolicyService } from '../auth/policy.service';
 import type { ApiKey } from '../keys/api-key.entity';
+import { hasPrice } from '../usage/pricing';
 import { ChatCompletionDto } from './dto/chat-completion.dto';
 import { ProviderError, type LlmRequest, type LlmResult, type LlmStreamChunk } from './llm-provider';
 import { RouterService, type Route } from './router.service';
@@ -71,9 +72,19 @@ export class CompletionsService {
   private routesFor(dto: ChatCompletionDto, apiKey: ApiKey): Route[] {
     const model = this.router.resolveModel(dto.model);
     this.policy.assertModelAllowed(apiKey, model);
-    return this.router
+    const allowed = this.router
       .routesFor(model)
       .filter((route) => apiKey.allowedModels.includes(route.model));
+    if (apiKey.monthlyBudgetUsd === null) {
+      return allowed;
+    }
+
+    // A model with no price would record no cost, and so would never use up the budget.
+    const priced = allowed.filter((route) => hasPrice(route.model));
+    if (priced.length === 0) {
+      throw new ForbiddenException(`Model '${model}' has no price, so this key's budget blocks it`);
+    }
+    return priced;
   }
 }
 

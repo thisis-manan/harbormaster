@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { InitialSchema1798675200000 } from '../../src/database/migrations/1798675200000-initial-schema';
+import { migrations } from '../../src/database/migrations';
 
 const server = 'postgres://harbormaster:harbormaster@localhost:5434';
 
@@ -20,7 +20,7 @@ export default async function createTestDatabase() {
   const db = await new DataSource({
     type: 'postgres',
     url: `${server}/harbormaster_test`,
-    migrations: [InitialSchema1798675200000],
+    migrations,
   }).initialize();
   await db.runMigrations();
   await db.destroy();

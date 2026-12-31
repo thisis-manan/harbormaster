@@ -23,6 +23,10 @@ export class ApiKey {
   @Column({ default: 60 })
   rateLimitPerMinute: number;
 
+  /** Null means no limit. */
+  @Column({ type: 'double precision', nullable: true })
+  monthlyBudgetUsd: number | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   revokedAt: Date | null;
 

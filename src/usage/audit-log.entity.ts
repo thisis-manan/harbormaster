@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
-export type AuditKind = 'chat' | 'tool_call' | 'rate_limit';
+export type AuditKind = 'chat' | 'tool_call' | 'rate_limit' | 'budget';
 export type AuditDecision = 'allowed' | 'blocked' | 'error';
 
 @Entity('audit_logs')
