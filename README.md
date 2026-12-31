@@ -1,70 +1,99 @@
-# Harbormaster: AI + MCP Gateway
+# Harbormaster
 
-A gateway between apps and LLMs. Handles API keys, rate limits, model routing, MCP tool permissions and cost tracking in one place.
+[![CI](https://github.com/thisis-manan/harbormaster/actions/workflows/ci.yml/badge.svg)](https://github.com/thisis-manan/harbormaster/actions/workflows/ci.yml)
 
-**Stack:** TypeScript, **NestJS**, PostgreSQL, Redis, MCP TypeScript SDK, Docker
+A gateway between your apps and LLM providers. Apps get one API key and one URL. Harbormaster decides what each key may use, limits how often, switches provider when one fails, and records what everything costs.
 
-| Harbormaster piece | NestJS feature |
-|---|---|
-| API-key auth | Guard |
-| Rate limiting | Guard (Redis token bucket) |
-| Cost / latency logging | Interceptor |
-| Request validation | Pipes + DTOs |
-| Provider adapters (OpenAI, Anthropic…) | Providers + dependency injection |
-| Auth, keys, routing, MCP, usage | One module each |
+**Stack:** TypeScript, NestJS, PostgreSQL, Redis, MCP SDK, Docker
 
-Streaming (SSE): plan a day for proxying streamed responses; drop to the raw response object where needed.
+## Why
 
-## Problem
+When every app calls OpenAI or Anthropic directly, provider keys are scattered, nobody knows the total cost, one buggy app can spend the whole budget, and AI agents can call any tool unchecked.
 
-When many apps call LLMs directly, each one manages its own provider keys, nobody knows the total cost, one buggy app can use up the budget, and AI agents can call tools without anyone checking.
-
-## Architecture
+## How a request flows
 
 ```text
-App / Agent
-    │  (OpenAI-compatible request, or MCP tool call)
+App or agent
+    │  Authorization: Bearer hm_...
     ▼
-Harbormaster
-    ├─ Auth           API key lookup (hashed, Postgres)
-    ├─ Rate limit     Token bucket per key (Redis)
-    ├─ Policy         Is this key allowed this model / this tool?
-    ├─ Router         Choose model: cheap vs. strong, fallback on provider error
-    └─ Logging        Tokens, cost, latency, trace
+1. ApiKeyGuard        Is the key valid? (SHA-256 hash looked up in Postgres)
+2. RateLimitGuard     Any requests left this minute? (token bucket in Redis)
+3. PolicyService      May this key use this model or tool?
+4. RouterService      Which provider first, and which one if it fails?
+5. UsageInterceptor   Save tokens, cost, latency and an audit entry
     │
     ▼
-LLM provider / MCP tool server
+OpenAI / Anthropic / Gemini, or an MCP tool server
 ```
 
-## Minimum to ship
+## Run it
 
-- [ ] OpenAI-compatible `/v1/chat/completions` endpoint (with streaming)
-- [ ] API key create / revoke, stored hashed
-- [ ] Per-key rate limiting (token bucket in Redis)
-- [ ] Routing between 2 models with fallback when a provider fails
-- [ ] MCP proxy: per-key allowlist of tools; blocked calls rejected and logged
-- [ ] Token counting and cost per request, stored per key
-- [ ] Audit log of requests and tool calls
-- [ ] Docker Compose setup (gateway + Postgres + Redis)
+Needs Docker, and an API key for at least one provider.
 
-## Stretch (cut first if behind)
+```bash
+cp .env.example .env        # add OPENAI_API_KEY and/or ANTHROPIC_API_KEY
+docker compose up -d --build
+```
 
-- [ ] Prompt versioning
-- [ ] Request replay
-- [ ] Evaluation datasets
-- [ ] Usage dashboard
-- [ ] OpenTelemetry traces → Jaeger
+Create a key. It is shown once, because only its hash is stored:
 
-## Interview questions to be ready for
+```bash
+curl localhost:3000/v1/keys \
+  -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
+  -d '{"name":"my-app","allowedModels":["gpt-4o-mini","claude-opus-5-6"],"allowedTools":["get_weather"],"rateLimitPerMinute":60}'
+```
 
-- Token bucket vs. sliding window rate limiting. Why pick one?
-- How does rate limiting stay correct across several gateway instances?
-- How do you proxy a streaming response without buffering all of it?
-- How would you stop one tenant from affecting others?
-- What happens if Redis goes down: fail open or fail closed?
+Use it. The request and response follow OpenAI's format. Add `"stream": true` to stream:
 
-## Numbers to measure for the resume
+```bash
+curl localhost:3000/v1/chat/completions \
+  -H "Authorization: Bearer hm_..." -H "Content-Type: application/json" \
+  -d '{"model":"cheap","messages":[{"role":"user","content":"Hello"}]}'
+```
 
-- Added latency at p50 / p95 (gateway overhead)
-- Requests per second sustained
-- Share of requests routed to the cheaper model, and the cost saved
+`model` is `cheap`, `strong`, or the exact name of either model. Set them with `CHEAP_MODEL`, `STRONG_MODEL` and the matching `_PROVIDER` variables, and add prices for new models in `src/usage/pricing.ts`.
+
+For tools, set `MCP_UPSTREAM_URL` and point any MCP client that supports Streamable HTTP at `http://localhost:3000/v1/mcp` with the same `Authorization` header.
+
+## Endpoints
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `POST /v1/chat/completions` | API key | Chat, with optional streaming |
+| `POST /v1/mcp` | API key | MCP tools, filtered by the key's allowlist |
+| `POST /v1/keys`, `GET /v1/keys`, `POST /v1/keys/:id/revoke` | Admin token | Manage keys |
+| `GET /health` | None | Health check |
+
+## Design decisions
+
+- **The rate limiter is one Redis script.** Redis runs it as a single step, so several gateway instances share a limit without letting extra requests through.
+- **If Redis is down, requests are refused (503).** Allowing them would mean unlimited spending.
+- **Fallback only happens when another provider could help:** an outage, a provider rate limit, or a bad provider key. A malformed request returns 400 straight away. Fallback never uses a model the key isn't allowed.
+- **A stream can't switch provider once it has started,** because the caller already has part of an answer. The gateway waits for the first chunk before sending headers, so early failures still fall back or return a proper status code.
+- **If the caller disconnects, the provider call is cancelled,** to stop paying for an answer nobody will read.
+- **Tool calls are recorded before they are forwarded,** so none can happen without an audit entry.
+
+## Tests
+
+```bash
+npm install
+docker compose up -d --wait postgres redis
+npm test
+```
+
+The tests run the whole gateway against real Postgres and Redis, using the real provider and MCP SDKs. Only the paid provider APIs are replaced, by a local fake server.
+
+## Performance
+
+The gateway adds **under 3 ms** to a typical request (p50), and **under 7 ms** at p95, across five runs.
+
+Measured with `npm run bench` on one Apple Silicon laptop, against a fake provider that answers instantly. The script also prints throughput, which varied too much between runs (about 500 to 1,250 requests/s) to quote as one number.
+
+## Known limitations
+
+- Messages are text only: no images, and no tool calling through the chat endpoint.
+- `temperature` is not sent to Anthropic, which no longer accepts it.
+- If a caller disconnects from a stream, the saved tokens can be too low. OpenAI only reports them at the end, so they are saved as 0.
+- Usage is saved just after the response is sent, so a crash at that moment loses the record.
+- Limits are on requests, not tokens or money.
+- There is one shared admin token, with no user accounts.
