@@ -62,6 +62,7 @@ For tools, set `MCP_UPSTREAM_URL` and point any MCP client that supports Streama
 | `POST /v1/chat/completions` | API key | Chat, with optional streaming |
 | `POST /v1/mcp` | API key | MCP tools, filtered by the key's allowlist |
 | `POST /v1/keys`, `GET /v1/keys`, `POST /v1/keys/:id/revoke` | Admin token | Manage keys |
+| `GET /v1/usage?month=2027-01` | Admin token | Requests, tokens and cost per key and model (default: this month, UTC) |
 | `GET /health` | None | Health check |
 
 ## Design decisions

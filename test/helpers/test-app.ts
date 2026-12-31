@@ -45,8 +45,8 @@ export async function startGateway() {
         .set('Authorization', `Bearer ${key}`)
         .send({ model: 'cheap', messages: [{ role: 'user', content: 'Hi' }], ...body }),
 
-    usageFor: (apiKeyId: string) =>
-      waitForRows(() => db.getRepository(UsageRecord).findBy({ apiKeyId })),
+    usageFor: (apiKeyId: string, count = 1) =>
+      waitForRows(() => db.getRepository(UsageRecord).findBy({ apiKeyId }), count),
 
     auditFor: (apiKeyId: string) =>
       waitForRows(() => db.getRepository(AuditLog).findBy({ apiKeyId })),
@@ -54,10 +54,10 @@ export async function startGateway() {
 }
 
 /** The gateway answers first and saves usage just after, so the row may take a moment. */
-function waitForRows<T>(find: () => Promise<T[]>): Promise<T[]> {
+function waitForRows<T>(find: () => Promise<T[]>, count = 1): Promise<T[]> {
   return vi.waitFor(async () => {
     const rows = await find();
-    expect(rows).not.toHaveLength(0);
+    expect(rows.length).toBeGreaterThanOrEqual(count);
     return rows;
   });
 }
