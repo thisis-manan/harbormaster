@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -13,8 +14,8 @@ import {
 } from 'class-validator';
 
 export class ChatMessageDto {
-  @IsIn(['system', 'user', 'assistant', 'tool'])
-  role: 'system' | 'user' | 'assistant' | 'tool';
+  @IsIn(['system', 'user', 'assistant'])
+  role: 'system' | 'user' | 'assistant';
 
   @IsString()
   content: string;
@@ -41,7 +42,7 @@ export class ChatCompletionDto {
   temperature?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   @Min(1)
   max_tokens?: number;
 }

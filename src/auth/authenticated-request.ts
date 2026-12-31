@@ -7,8 +7,6 @@ export interface UsageSnapshot {
   promptTokens?: number;
   completionTokens?: number;
   streamed?: boolean;
-  kind?: 'chat' | 'tool_call';
-  toolName?: string;
   reason?: string;
   status?: 'ok' | 'error';
 }

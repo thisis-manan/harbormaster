@@ -1,66 +1,57 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AnthropicProvider } from './anthropic.provider';
 import { GeminiProvider } from './gemini.provider';
-import type { LlmProvider } from './llm-provider';
+import type { LlmProvider, ProviderName } from './llm-provider';
 import { OpenAiProvider } from './openai.provider';
 
-export interface RouteAttempt {
+export interface Route {
   model: string;
   provider: LlmProvider;
 }
 
+/** The gateway serves two models, "cheap" and "strong". Each is the other's fallback. */
 @Injectable()
 export class RouterService {
-  private readonly providers: LlmProvider[];
+  private readonly cheap: Route;
+  private readonly strong: Route;
 
   constructor(
-    private readonly config: ConfigService,
+    config: ConfigService,
     openai: OpenAiProvider,
     anthropic: AnthropicProvider,
     gemini: GeminiProvider,
   ) {
-    this.providers = [openai, anthropic, gemini];
+    const providers: Record<ProviderName, LlmProvider> = { openai, anthropic, gemini };
+    this.cheap = {
+      model: config.getOrThrow<string>('cheapModel'),
+      provider: providers[config.getOrThrow<ProviderName>('cheapProvider')],
+    };
+    this.strong = {
+      model: config.getOrThrow<string>('strongModel'),
+      provider: providers[config.getOrThrow<ProviderName>('strongProvider')],
+    };
   }
 
+  /** Callers may ask for "cheap" or "strong" instead of a specific model. */
   resolveModel(requested: string): string {
     if (requested === 'cheap') {
-      return this.config.getOrThrow<string>('cheapModel');
+      return this.cheap.model;
     }
     if (requested === 'strong') {
-      return this.config.getOrThrow<string>('strongModel');
+      return this.strong.model;
     }
     return requested;
   }
 
-  plan(model: string): RouteAttempt[] {
-    const cheap = this.config.getOrThrow<string>('cheapModel');
-    const strong = this.config.getOrThrow<string>('strongModel');
-    const fallback = model === strong ? cheap : strong;
-    const models = model === fallback ? [model] : [model, fallback];
-    return models.map((candidate) => ({
-      model: candidate,
-      provider: this.providerFor(candidate),
-    }));
-  }
-
-  private providerFor(model: string): LlmProvider {
-    const cheap = this.config.getOrThrow<string>('cheapModel');
-    const strong = this.config.getOrThrow<string>('strongModel');
-    if (model === cheap) {
-      return this.providerByName(this.config.getOrThrow<string>('cheapProvider'));
+  /** The routes to try for a model, in order. */
+  routesFor(model: string): Route[] {
+    if (model === this.cheap.model) {
+      return [this.cheap, this.strong];
     }
-    if (model === strong) {
-      return this.providerByName(this.config.getOrThrow<string>('strongProvider'));
+    if (model === this.strong.model) {
+      return [this.strong, this.cheap];
     }
     throw new BadRequestException(`No provider configured for model '${model}'`);
-  }
-
-  private providerByName(name: string): LlmProvider {
-    const found = this.providers.find((provider) => provider.name === name);
-    if (!found) {
-      throw new InternalServerErrorException(`Unknown provider '${name}'`);
-    }
-    return found;
   }
 }

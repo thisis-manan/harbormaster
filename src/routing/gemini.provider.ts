@@ -1,22 +1,18 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { LlmProvider, LlmRequest, LlmResult, LlmStreamChunk } from './llm-provider';
+import { Injectable } from '@nestjs/common';
+import OpenAI from 'openai';
+import { SDK_OPTIONS, type ProviderName } from './llm-provider';
+import { OpenAiProvider } from './openai.provider';
 
+/** Google serves Gemini through an OpenAI-compatible API, so only the URL and key differ. */
 @Injectable()
-export class GeminiProvider implements LlmProvider {
-  readonly name = 'gemini';
+export class GeminiProvider extends OpenAiProvider {
+  readonly name: ProviderName = 'gemini';
 
-  constructor(private readonly config: ConfigService) {}
-
-  complete(request: LlmRequest): Promise<LlmResult> {
-    void request;
-    void this.config.get<string>('geminiApiKey');
-    throw new NotImplementedException('Gemini adapter is not implemented');
-  }
-
-  stream(request: LlmRequest): AsyncIterable<LlmStreamChunk> {
-    void request;
-    void this.config.get<string>('geminiApiKey');
-    throw new NotImplementedException('Gemini streaming adapter is not implemented');
+  protected createClient(): OpenAI {
+    return new OpenAI({
+      ...SDK_OPTIONS,
+      apiKey: this.requireKey('geminiApiKey'),
+      baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+    });
   }
 }

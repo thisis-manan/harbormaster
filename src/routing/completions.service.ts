@@ -1,89 +1,88 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PolicyService } from '../auth/policy.service';
-import type { UsageSnapshot } from '../auth/authenticated-request';
 import type { ApiKey } from '../keys/api-key.entity';
 import { ChatCompletionDto } from './dto/chat-completion.dto';
-import { ProviderError, type LlmRequest, type LlmStreamChunk } from './llm-provider';
-import { toChatCompletion } from './openai-response';
-import { RouterService } from './router.service';
+import { ProviderError, type LlmRequest, type LlmResult, type LlmStreamChunk } from './llm-provider';
+import { RouterService, type Route } from './router.service';
 
-export interface CompletionOutcome {
-  body: ReturnType<typeof toChatCompletion>;
-  snapshot: UsageSnapshot;
-}
+/** An answer, or a piece of one, plus the route that produced it. */
+export type Routed<T> = T & { route: Route };
 
 @Injectable()
 export class CompletionsService {
+  private readonly logger = new Logger(CompletionsService.name);
+
   constructor(
     private readonly router: RouterService,
     private readonly policy: PolicyService,
   ) {}
 
-  async complete(dto: ChatCompletionDto, apiKey: ApiKey): Promise<CompletionOutcome> {
-    const attempts = this.attemptsFor(dto, apiKey);
-    let lastError: ProviderError | undefined;
-
-    for (const attempt of attempts) {
+  /** Tries each route in order. Only a ProviderError moves on to the next one. */
+  async complete(
+    dto: ChatCompletionDto,
+    apiKey: ApiKey,
+    signal: AbortSignal,
+  ): Promise<Routed<LlmResult>> {
+    let lastError: unknown;
+    for (const route of this.routesFor(dto, apiKey)) {
       try {
-        const result = await attempt.provider.complete(toLlmRequest(dto, attempt.model));
-        return {
-          body: toChatCompletion(result),
-          snapshot: {
-            model: result.model,
-            provider: attempt.provider.name,
-            promptTokens: result.promptTokens,
-            completionTokens: result.completionTokens,
-            streamed: false,
-            kind: 'chat',
-            status: 'ok',
-          },
-        };
+        const result = await route.provider.complete(toLlmRequest(dto, route.model, signal));
+        return { ...result, route };
       } catch (err) {
-        if (!(err instanceof ProviderError)) {
-          throw err;
-        }
-        lastError = err;
+        lastError = this.fallBackOrThrow(err);
       }
     }
-
-    throw lastError ?? new ServiceUnavailableException('No provider available');
+    throw lastError;
   }
 
-  async *stream(dto: ChatCompletionDto, apiKey: ApiKey): AsyncGenerator<LlmStreamChunk> {
-    const attempts = this.attemptsFor(dto, apiKey);
-    let lastError: ProviderError | undefined;
-
-    for (const attempt of attempts) {
+  /** Like complete(), but once any output has been sent it is too late to switch models. */
+  async *stream(
+    dto: ChatCompletionDto,
+    apiKey: ApiKey,
+    signal: AbortSignal,
+  ): AsyncGenerator<Routed<LlmStreamChunk>> {
+    let lastError: unknown;
+    for (const route of this.routesFor(dto, apiKey)) {
       let started = false;
       try {
-        for await (const chunk of attempt.provider.stream(toLlmRequest(dto, attempt.model))) {
+        for await (const chunk of route.provider.stream(toLlmRequest(dto, route.model, signal))) {
           started = true;
-          yield { ...chunk, model: chunk.model ?? attempt.model, provider: attempt.provider.name };
+          yield { ...chunk, route };
         }
         return;
       } catch (err) {
-        if (started || !(err instanceof ProviderError)) {
+        if (started) {
           throw err;
         }
-        lastError = err;
+        lastError = this.fallBackOrThrow(err);
       }
     }
-
-    throw lastError ?? new ServiceUnavailableException('No provider available');
+    throw lastError;
   }
 
-  private attemptsFor(dto: ChatCompletionDto, apiKey: ApiKey) {
+  private fallBackOrThrow(err: unknown): ProviderError {
+    if (!(err instanceof ProviderError)) {
+      throw err;
+    }
+    this.logger.warn(err.message);
+    return err;
+  }
+
+  private routesFor(dto: ChatCompletionDto, apiKey: ApiKey): Route[] {
     const model = this.router.resolveModel(dto.model);
     this.policy.assertModelAllowed(apiKey, model);
-    return this.router.plan(model).filter((attempt) => apiKey.allowedModels.includes(attempt.model));
+    return this.router
+      .routesFor(model)
+      .filter((route) => apiKey.allowedModels.includes(route.model));
   }
 }
 
-function toLlmRequest(dto: ChatCompletionDto, model: string): LlmRequest {
+function toLlmRequest(dto: ChatCompletionDto, model: string, signal: AbortSignal): LlmRequest {
   return {
     model,
     messages: dto.messages,
     temperature: dto.temperature,
     maxTokens: dto.max_tokens,
+    signal,
   };
 }

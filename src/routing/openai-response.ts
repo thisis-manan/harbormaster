@@ -1,11 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import type { LlmResult, LlmStreamChunk } from './llm-provider';
 
-export function toChatCompletion(result: LlmResult) {
+export function newCompletionId(): string {
+  return `chatcmpl_${randomUUID()}`;
+}
+
+export function toChatCompletion(model: string, result: LlmResult) {
   return {
-    id: result.id,
+    id: newCompletionId(),
     object: 'chat.completion' as const,
     created: Math.floor(Date.now() / 1000),
-    model: result.model,
+    model,
     choices: [
       {
         index: 0,

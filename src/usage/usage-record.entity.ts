@@ -20,8 +20,8 @@ export class UsageRecord {
   @Column({ type: 'int', default: 0 })
   completionTokens: number;
 
-  @Column({ type: 'double precision', default: 0 })
-  costUsd: number;
+  @Column({ type: 'double precision', nullable: true })
+  costUsd: number | null;
 
   @Column({ type: 'int' })
   latencyMs: number;
@@ -29,7 +29,7 @@ export class UsageRecord {
   @Column({ default: false })
   streamed: boolean;
 
-  @Column()
+  @Column('varchar')
   status: 'ok' | 'error';
 
   @CreateDateColumn({ type: 'timestamptz' })

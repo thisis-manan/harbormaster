@@ -27,7 +27,7 @@ export default function configuration(): AppConfig {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
     geminiApiKey: process.env.GEMINI_API_KEY ?? '',
     cheapModel: process.env.CHEAP_MODEL ?? 'gpt-4o-mini',
-    strongModel: process.env.STRONG_MODEL ?? 'gpt-4o',
+    strongModel: process.env.STRONG_MODEL ?? 'claude-opus-5-6',
     cheapProvider: (process.env.CHEAP_PROVIDER as ProviderName) ?? 'openai',
     strongProvider: (process.env.STRONG_PROVIDER as ProviderName) ?? 'anthropic',
     mcpUpstreamUrl: process.env.MCP_UPSTREAM_URL ?? '',
