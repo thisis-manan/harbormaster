@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { InitialSchema1798675200000 } from './migrations/1798675200000-initial-schema';
 
 @Module({
   imports: [
@@ -10,7 +11,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         type: 'postgres' as const,
         url: config.getOrThrow<string>('databaseUrl'),
         autoLoadEntities: true,
-        synchronize: config.get<string>('nodeEnv') !== 'production',
+        migrations: [InitialSchema1798675200000],
+        migrationsRun: true,
       }),
     }),
   ],
