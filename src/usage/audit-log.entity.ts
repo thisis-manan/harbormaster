@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
-export type AuditKind = 'chat' | 'tool_call';
+export type AuditKind = 'chat' | 'tool_call' | 'rate_limit';
 export type AuditDecision = 'allowed' | 'blocked' | 'error';
 
 @Entity('audit_logs')
@@ -11,10 +11,10 @@ export class AuditLog {
   @Column('uuid')
   apiKeyId: string;
 
-  @Column()
+  @Column('varchar')
   kind: AuditKind;
 
-  @Column()
+  @Column('varchar')
   decision: AuditDecision;
 
   @Column({ type: 'text', nullable: true })

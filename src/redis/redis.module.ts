@@ -4,33 +4,28 @@ import Redis from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
+  readonly client: Redis;
   private readonly logger = new Logger(RedisService.name);
-  private client: Redis | null = null;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(config: ConfigService) {
+    this.client = new Redis(config.getOrThrow<string>('redisUrl'), {
+      lazyConnect: true,
+      connectTimeout: 5_000,
+      // While Redis is down, fail commands at once instead of queueing requests.
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 1,
+      retryStrategy: (attempt) => Math.min(attempt * 200, 2_000),
+    });
+    this.client.on('error', (err) => this.logger.error(`Redis error: ${err.message}`));
+  }
 
   async onModuleInit() {
-    const client = new Redis(this.config.getOrThrow<string>('redisUrl'), {
-      lazyConnect: true,
-      maxRetriesPerRequest: 1,
-      connectTimeout: 5_000,
-      retryStrategy: () => null,
-    });
-    this.client = client;
-    await client.connect();
-    await client.ping();
+    await this.client.connect();
     this.logger.log('Connected to Redis');
   }
 
-  clientOrThrow(): Redis {
-    if (!this.client) {
-      throw new Error('Redis is not connected');
-    }
-    return this.client;
-  }
-
-  async onModuleDestroy() {
-    await this.client?.quit();
+  onModuleDestroy() {
+    this.client.disconnect();
   }
 }
 
